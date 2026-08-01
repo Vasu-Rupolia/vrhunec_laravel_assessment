@@ -11,17 +11,44 @@ export default function Dashboard() {
     const [selectedImport, setSelectedImport] = useState(null);
     const [loading, setLoading] = useState(true);
 
+    // Pagination State
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pagination, setPagination] = useState({
+        current_page: 1,
+        last_page: 1,
+        prev_page_url: null,
+        next_page_url: null
+    });
+
     // Fetching API Data
-    const fetchDashboardData = async () => {
+    const fetchDashboardData = async (page = 1) => {
         try {
-            const res = await fetch("http://localhost:8000/api/imports");
+            const res = await fetch(`http://localhost:8000/api/imports?page=${page}`);
             const data = await res.json();
 
-            setStats(data.stats);
-            setImports(data.history);
+            setStats(data.stats || { total_imports: 0, successful_products: 0, failed_products: 0 });
 
+            // Handles both Paginated Array (data.history.data) and Flat Array (data.history)
+            const historyList = Array.isArray(data.history?.data)
+                ? data.history.data
+                : Array.isArray(data.history)
+                ? data.history
+                : [];
+
+            setImports(historyList);
+
+            if (data.history?.current_page) {
+                setPagination({
+                    current_page: data.history.current_page,
+                    last_page: data.history.last_page,
+                    prev_page_url: data.history.prev_page_url,
+                    next_page_url: data.history.next_page_url
+                });
+            }
+
+            // Sync currently open logs modal during background polling
             if (selectedImport) {
-                const updatedSelected = data.history.find(item => item.id === selectedImport.id);
+                const updatedSelected = historyList.find((item) => item.id === selectedImport.id);
                 if (updatedSelected) setSelectedImport(updatedSelected);
             }
         } catch (error) {
@@ -31,16 +58,22 @@ export default function Dashboard() {
         }
     };
 
-    // Initial Load & Polling for In-Progress Jobs
+    // Refetch when page changes & set 3s polling interval
     useEffect(() => {
-        fetchDashboardData();
+        fetchDashboardData(currentPage);
 
         const interval = setInterval(() => {
-            fetchDashboardData();
-        }, 3000); // 3 sec polling
+            fetchDashboardData(currentPage);
+        }, 3000);
 
         return () => clearInterval(interval);
-    }, []);
+    }, [currentPage, selectedImport?.id]);
+
+    const handlePageChange = (newPage) => {
+        if (newPage >= 1 && newPage <= pagination.last_page) {
+            setCurrentPage(newPage);
+        }
+    };
 
     // Color Badges for Statuses
     const getBadgeStyle = (status) => {
@@ -141,6 +174,32 @@ export default function Dashboard() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Pagination Bar */}
+                    {pagination.last_page > 1 && (
+                        <div className="flex items-center justify-between border-t border-gray-200 px-4 py-3 mt-4">
+                            <span className="text-sm text-gray-700">
+                                Page <span className="font-semibold">{pagination.current_page}</span> of{" "}
+                                <span className="font-semibold">{pagination.last_page}</span>
+                            </span>
+                            <div className="flex space-x-2">
+                                <button
+                                    onClick={() => handlePageChange(currentPage - 1)}
+                                    disabled={!pagination.prev_page_url}
+                                    className="px-3 py-1 border rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    Previous
+                                </button>
+                                <button
+                                    onClick={() => handlePageChange(currentPage + 1)}
+                                    disabled={!pagination.next_page_url}
+                                    className="px-3 py-1 border rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Logs Table */}
@@ -168,14 +227,14 @@ export default function Dashboard() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {selectedImport.records?.length === 0 ? (
+                                    {!selectedImport.records || selectedImport.records.length === 0 ? (
                                         <tr>
                                             <td colSpan="3" className="p-4 text-center text-gray-500">
                                                 No row logs found for this batch.
                                             </td>
                                         </tr>
                                     ) : (
-                                        selectedImport.records?.map((product, index) => (
+                                        selectedImport.records.map((product, index) => (
                                             <tr key={product.id || index} className="border-b">
                                                 <td className="p-3 font-medium">{product.name}</td>
                                                 <td className="p-3">

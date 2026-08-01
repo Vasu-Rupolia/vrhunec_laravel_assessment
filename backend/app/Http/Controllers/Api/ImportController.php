@@ -38,41 +38,45 @@ class ImportController extends Controller
     // Dashboard Data Endpoint
     public function index()
     {
+        // Paginate 10 per page while eager-loading relations
         $uploads = Upload::with(['importRecords.product'])
             ->latest()
-            ->get();
+            ->paginate(10);
 
-        // Top Summary Cards Calculation
+        // Summary stats stay global
         $stats = [
-            'total_imports'       => $uploads->count(),
+            'total_imports'       => Upload::count(),
             'successful_products' => ImportRecord::where('status', 'successful')->count(),
             'failed_products'     => ImportRecord::where('status', 'failed')->count(),
         ];
 
-        // Format Upload History List
-        $history = $uploads->map(function ($upload) {
+        // Transform collection while keeping paginator structure intact
+        $transformed = $uploads->getCollection()->map(function ($upload) {
             return [
-                'id'         => $upload->id,
-                'file'       => $upload->file_name,
-                'status'     => ucfirst($upload->status), // Pending, Processing, Completed, Failed
-                'products'   => $upload->total_records ?? $upload->importRecords->count(),
-                'success'    => $upload->processed_successful ?? $upload->importRecords->where('status', 'successful')->count(),
-                'failed'     => $upload->processed_failed ?? $upload->importRecords->where('status', 'failed')->count(),
-                'date'       => $upload->created_at->format('d M Y, h:i A'),
-                'records'    => $upload->importRecords->map(function ($record) {
+                'id'       => $upload->id,
+                'file'     => $upload->file_name,
+                'status'   => ucfirst($upload->status),
+                'products' => $upload->total_records ?? $upload->importRecords->count(),
+                'success'  => $upload->processed_successful ?? $upload->importRecords->where('status', 'successful')->count(),
+                'failed'   => $upload->processed_failed ?? $upload->importRecords->where('status', 'failed')->count(),
+                'date'     => $upload->created_at->format('d M Y, h:i A'),
+                'records'  => $upload->importRecords->map(function ($record) {
                     return [
-                        'id'      => $record->id,
-                        'name'    => $record->product ? $record->product->title : "Row #{$record->row_number}",
-                        'status'  => ucfirst($record->status),
-                        'error'   => $record->error_message ?? '-'
+                        'id'     => $record->id,
+                        'name'   => $record->product ? $record->product->title : "Row #{$record->row_number}",
+                        'status' => ucfirst($record->status),
+                        'error'  => $record->error_message ?? '-'
                     ];
                 })
             ];
         });
 
+        // Re-attach transformed items to the paginator instance
+        $uploads->setCollection($transformed);
+
         return response()->json([
             'stats'   => $stats,
-            'history' => $history
+            'history' => $uploads
         ]);
     }
 }
