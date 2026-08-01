@@ -94,3 +94,5 @@ Design Decisions & Assumptions
 Queue Architecture: CSV parsing and Shopify REST API calls run inside a queued job (ProcessCsvImportJob) to ensure smooth performance even for larger CSVs.
 
 Demo Video
+
+https://www.loom.com/share/983b4ea60fa44abab2e6b58999b1fc88
