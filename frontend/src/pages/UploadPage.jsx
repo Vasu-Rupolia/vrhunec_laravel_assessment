@@ -59,6 +59,7 @@ export default function UploadPage() {
     } catch (error) {
       const errorMsg =
         error.response?.data?.message || "Upload failed. Please try again.";
+        console.log(error.message);
       setStatus({ type: "error", message: errorMsg });
     } finally {
       setLoading(false);
